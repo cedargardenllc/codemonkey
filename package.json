@@ -1,0 +1,45 @@
+{
+  "name": "codemonkey",
+  "displayName": "Codemonkey",
+  "description": "Send a monkey to write or fix a part of your code 🐵",
+  "version": "0.0.1",
+  "publisher": "your-name",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onCommand:codemonkey.summon"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "codemonkey.summon",
+        "title": "Summon Monkey 🍌"
+      }
+    ],
+    "configuration": {
+      "title": "CodeMonkey",
+      "properties": {
+        "codemonkey.command": {
+          "type": "string",
+          "default": "codex exec --json --skip-git-repo-check \"You are a 'code monkey'. You write code just enough to implement whatever is in a given comment. You don't make architectural decisions, you are a monkey. YOU DO NOT TALK LIKE A MONKEY HOWEVER. YOU ARE A PROFESSIONAL CODE MONKEY WHO WRITES HUMAN READABLE CODE WITH BEST STANDARDS AND NORMAL HUMAN SOUNDING COMMENTS. YOU DO NOT ACKNOWLEDGE THE FACT THAT YOU ARE A MONKEY IN YOUR COMMENTS EITHER. Implement the code associated with the @monkey comment in '$FILE' at line $LINE.\"",
+          "description": "Command executed when clicking CodeMonkey."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.8.0"
+  }
+}
