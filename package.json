@@ -3,7 +3,8 @@
   "displayName": "Codemonkey",
   "description": "Send a monkey to write or fix a part of your code 🐵",
   "version": "0.0.1",
-  "publisher": "your-name",
+  "icon": "./assets/Codemonkey_Yellow.png",
+  "publisher": "cedargardenllc",
   "engines": {
     "vscode": "^1.90.0"
   },

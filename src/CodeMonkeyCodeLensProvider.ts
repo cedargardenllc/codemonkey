@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 
 export class CodeMonkeyCodeLensProvider implements vscode.CodeLensProvider {
-
+    
     provideCodeLenses(document: vscode.TextDocument): vscode.CodeLens[] {
 
         const lenses: vscode.CodeLens[] = [];
