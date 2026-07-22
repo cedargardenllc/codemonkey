@@ -69,6 +69,19 @@ Set `codemonkey.command` in VS Code settings. The command can use these placehol
 | `$FILENAME` | File name only |
 | `$RELATIVE_FILE` | File path relative to the workspace |
 | `$WORKSPACE` | Workspace root path |
+| `$PROMPT` | Shell-quoted full system prompt plus the target file and line |
+
+The default command uses `$PROMPT`. You can customize the permanent instructions with
+`codemonkey.systemPrompt` while keeping the selected `@monkey` comment as the monkey's
+only implementation scope.
+
+## Clarifying questions
+
+If the monkey cannot safely implement the comment without clarification, the default
+prompt tells it to replace the tag line with `@monkey-question: ...` and stop without
+making implementation changes. CodeMonkey displays the question as a CodeLens beside
+the target code. Click it, enter an answer, and the extension restores the `@monkey`
+tag with your clarification so you can summon the monkey again.
 
 CodeMonkey opens a dedicated terminal and runs the resulting command there, so you can inspect the agent's work as it happens.
 
@@ -80,3 +93,26 @@ npm run compile
 ```
 
 Use `npm run watch` while developing the extension.
+
+### Tests
+
+The default test command runs only deterministic tests that do not use external
+services or incur model costs:
+
+```bash
+npm test
+```
+
+Live LLM evaluations are kept in `test/expensive` and require both an explicit
+script and an opt-in environment variable. The extra guard prevents a broad test
+command or test-runner discovery from accidentally spending tokens:
+
+```powershell
+$env:RUN_LLM_EVALS = "1"
+npm run test:expensive
+```
+
+The live evaluation uses the `codex` executable by default. Set
+`CODEMONKEY_LLM_CLI` to another Codex-compatible executable if needed. Keep fast,
+deterministic tests under `test/cheap`; reserve `test/expensive` for tests that
+make real model or paid external-service calls.

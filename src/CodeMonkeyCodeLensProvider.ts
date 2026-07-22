@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { parseMonkeyComment } from "./monkeyComment";
 
 export class CodeMonkeyCodeLensProvider implements vscode.CodeLensProvider {
     
@@ -10,7 +11,20 @@ export class CodeMonkeyCodeLensProvider implements vscode.CodeLensProvider {
 
             const line = document.lineAt(i);
 
-            if (!line.text.includes("@monkey"))
+            const comment = parseMonkeyComment(line.text);
+            if (comment?.kind === "question") {
+                const question = comment.question;
+                lenses.push(
+                    new vscode.CodeLens(line.range, {
+                        title: `$(question) ${question}`,
+                        command: "codemonkey.answerQuestion",
+                        arguments: [document.uri, i + 1, question]
+                    })
+                );
+                continue;
+            }
+
+            if (!comment)
                 continue;
 
             lenses.push(

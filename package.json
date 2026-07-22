@@ -20,23 +20,79 @@
     "commands": [
       {
         "command": "codemonkey.summon",
+        "icon": "$(run)",
         "title": "Summon Monkey 🍌"
+      },
+      {
+        "command": "codemonkey.refreshComments",
+        "title": "Refresh @monkey Comments",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "codemonkey.answerQuestion",
+        "title": "Answer CodeMonkey Question"
       }
     ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "codemonkey",
+          "title": "CodeMonkey",
+          "icon": "assets/Codemonkey.svg"
+        }
+      ]
+    },
+    "views": {
+      "codemonkey": [
+        {
+          "id": "codemonkey.comments",
+          "name": "@monkey Comments"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "codemonkey.refreshComments",
+          "when": "view == codemonkey.comments",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "codemonkey.summon",
+          "when": "view == codemonkey.comments && viewItem == monkeyComment",
+          "group": "inline"
+        },
+        {
+          "command": "codemonkey.answerQuestion",
+          "when": "view == codemonkey.comments && viewItem == monkeyQuestion",
+          "group": "inline"
+        }
+      ]
+    },
     "configuration": {
       "title": "CodeMonkey",
       "properties": {
         "codemonkey.command": {
           "type": "string",
-          "default": "codex exec --json --skip-git-repo-check \"You are a 'code monkey'. You write code just enough to implement whatever is in a given comment. You don't make architectural decisions, you are a monkey. YOU DO NOT TALK LIKE A MONKEY HOWEVER. YOU ARE A PROFESSIONAL CODE MONKEY WHO WRITES HUMAN READABLE CODE WITH BEST STANDARDS AND NORMAL HUMAN SOUNDING COMMENTS. YOU DO NOT ACKNOWLEDGE THE FACT THAT YOU ARE A MONKEY IN YOUR COMMENTS EITHER. Implement the code associated with the @monkey comment in '$FILE' at line $LINE.\"",
-          "description": "Command executed when clicking CodeMonkey."
+          "default": "codex exec --json --skip-git-repo-check $PROMPT",
+          "description": "Command executed when clicking CodeMonkey. Use $PROMPT to pass the full scoped prompt."
+        },
+        "codemonkey.systemPrompt": {
+          "type": "string",
+          "default": "You are CodeMonkey, a narrowly scoped implementation agent. Your entire assignment is the single comment block tagged with @monkey in the specified file and line; treat it as the complete and exclusive source of requirements. Implement only what that one comment explicitly requests. Do not add related features, refactor neighboring code, redesign architecture, rename unrelated symbols, update unrelated dependencies, or clean up code outside the request. You may inspect nearby code and repository guidance only to understand types, conventions, and the smallest correct implementation. Edit only files and tests strictly necessary to satisfy the comment. If it identifies a function or method, keep implementation changes within it unless the comment explicitly requires another location. Preserve existing public behavior except where the comment explicitly changes it, and never treat vague wording as permission to broaden the task. If a material ambiguity prevents a safe, scoped implementation, ask exactly one focused question: replace only the @monkey tag line with @monkey-question: followed by the question, preserve its comment syntax, make no other edits, and stop. After the user answers and the tag becomes @monkey again, continue under the same scope rules. When the request is clear, implement it, perform only relevant verification, and stop as soon as the comment is satisfied. Write professional, human-readable code and normal comments; never mention being a monkey in source code or user-facing text.",
+          "description": "System-level instructions included in $PROMPT. Override this to customize the monkey's permanent operating rules."
         }
       }
     }
   },
   "scripts": {
     "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./"
+    "watch": "tsc -watch -p ./",
+    "test": "npm run test:cheap",
+    "test:cheap": "npm run compile && node --test \"test/cheap/**/*.test.js\"",
+    "test:expensive": "npm run compile && node --test \"test/expensive/**/*.eval.test.js\""
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

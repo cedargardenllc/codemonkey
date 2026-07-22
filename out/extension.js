@@ -5,9 +5,12 @@ exports.deactivate = deactivate;
 const vscode = require("vscode");
 const CodeMonkeyCodeLensProvider_1 = require("./CodeMonkeyCodeLensProvider");
 const commands_1 = require("./commands");
+const MonkeyCommentsTreeProvider_1 = require("./MonkeyCommentsTreeProvider");
 function activate(context) {
+    const commentsProvider = new MonkeyCommentsTreeProvider_1.MonkeyCommentsTreeProvider();
+    context.subscriptions.push(commentsProvider, vscode.window.registerTreeDataProvider("codemonkey.comments", commentsProvider));
     context.subscriptions.push(vscode.languages.registerCodeLensProvider({ scheme: "file" }, new CodeMonkeyCodeLensProvider_1.CodeMonkeyCodeLensProvider()));
-    (0, commands_1.registerCommands)(context);
+    (0, commands_1.registerCommands)(context, commentsProvider);
 }
 function deactivate() { }
 //# sourceMappingURL=extension.js.map
