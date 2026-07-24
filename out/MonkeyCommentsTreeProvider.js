@@ -4,6 +4,7 @@ exports.MonkeyCommentsTreeProvider = exports.MonkeyCommentItem = void 0;
 const path = require("path");
 const vscode = require("vscode");
 const monkeyComment_1 = require("./monkeyComment");
+const searchExclusions_1 = require("./searchExclusions");
 class MonkeyCommentItem extends vscode.TreeItem {
     uri;
     line;
@@ -36,19 +37,27 @@ exports.MonkeyCommentItem = MonkeyCommentItem;
 class MonkeyCommentsTreeProvider {
     changeEmitter = new vscode.EventEmitter();
     watcher;
+    configurationWatcher;
     onDidChangeTreeData = this.changeEmitter.event;
     constructor() {
         this.watcher = vscode.workspace.createFileSystemWatcher("**/*");
         this.watcher.onDidCreate(() => this.refresh());
         this.watcher.onDidChange(() => this.refresh());
         this.watcher.onDidDelete(() => this.refresh());
+        this.configurationWatcher = vscode.workspace.onDidChangeConfiguration(event => {
+            if (event.affectsConfiguration("codemonkey.excludeFolders"))
+                this.refresh();
+        });
     }
     refresh() { this.changeEmitter.fire(); }
     getTreeItem(element) { return element; }
     async getChildren() {
         if (!vscode.workspace.workspaceFolders)
             return [];
-        const files = await vscode.workspace.findFiles("**/*", "**/{node_modules,.git,out,dist,build}/**");
+        const excludedFolders = vscode.workspace
+            .getConfiguration("codemonkey")
+            .get("excludeFolders", searchExclusions_1.DEFAULT_EXCLUDED_FOLDERS);
+        const files = await vscode.workspace.findFiles("**/*", (0, searchExclusions_1.buildFolderExcludeGlob)(excludedFolders));
         const items = [];
         await Promise.all(files.map(async (uri) => {
             try {
@@ -67,6 +76,7 @@ class MonkeyCommentsTreeProvider {
     }
     dispose() {
         this.watcher.dispose();
+        this.configurationWatcher.dispose();
         this.changeEmitter.dispose();
     }
 }

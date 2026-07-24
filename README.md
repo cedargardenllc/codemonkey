@@ -80,6 +80,16 @@ The assignment is returned by the temporary MCP server rather than embedded in t
 `codemonkey.systemPrompt` while keeping the selected `@monkey` comment as the monkey's
 only implementation scope.
 
+Each completed run is captured as JSON under `.monkey/chats` in the workspace. The
+file contains launch metadata, the full stdout/stderr conversation (including parsed
+JSON events when available), and CodeMonkey MCP tool-call metadata. Set
+`codemonkey.chatDirectory` to a workspace-relative or absolute directory to store
+these files elsewhere.
+
+The `@monkey` comments view skips `.monkey`, `node_modules`, `.git`, `out`, `dist`,
+and `build` by default. Customize the folders searched by editing
+`codemonkey.excludeFolders`, an array of folder names or workspace-relative paths.
+
 The server exposes `get_assignment`, `ask_question`, `complete`, and `fail`. Its process belongs to the harness invocation. Temporary configuration files live in VS Code extension storage and are removed when the associated terminal closes.
 
 ## Clarifying questions

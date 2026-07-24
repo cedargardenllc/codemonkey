@@ -1,6 +1,7 @@
 import * as path from "path";
 import * as vscode from "vscode";
 import { parseMonkeyComment } from "./monkeyComment";
+import { buildFolderExcludeGlob, DEFAULT_EXCLUDED_FOLDERS } from "./searchExclusions";
 
 export class MonkeyCommentItem extends vscode.TreeItem {
     constructor(
@@ -35,6 +36,7 @@ export class MonkeyCommentsTreeProvider
     implements vscode.TreeDataProvider<MonkeyCommentItem>, vscode.Disposable {
     private readonly changeEmitter = new vscode.EventEmitter<MonkeyCommentItem | undefined | void>();
     private readonly watcher: vscode.FileSystemWatcher;
+    private readonly configurationWatcher: vscode.Disposable;
     readonly onDidChangeTreeData = this.changeEmitter.event;
 
     constructor() {
@@ -42,6 +44,9 @@ export class MonkeyCommentsTreeProvider
         this.watcher.onDidCreate(() => this.refresh());
         this.watcher.onDidChange(() => this.refresh());
         this.watcher.onDidDelete(() => this.refresh());
+        this.configurationWatcher = vscode.workspace.onDidChangeConfiguration(event => {
+            if (event.affectsConfiguration("codemonkey.excludeFolders")) this.refresh();
+        });
     }
 
     refresh(): void { this.changeEmitter.fire(); }
@@ -49,7 +54,13 @@ export class MonkeyCommentsTreeProvider
 
     async getChildren(): Promise<MonkeyCommentItem[]> {
         if (!vscode.workspace.workspaceFolders) return [];
-        const files = await vscode.workspace.findFiles("**/*", "**/{node_modules,.git,out,dist,build}/**");
+        const excludedFolders = vscode.workspace
+            .getConfiguration("codemonkey")
+            .get<string[]>("excludeFolders", DEFAULT_EXCLUDED_FOLDERS);
+        const files = await vscode.workspace.findFiles(
+            "**/*",
+            buildFolderExcludeGlob(excludedFolders)
+        );
         const items: MonkeyCommentItem[] = [];
         await Promise.all(files.map(async uri => {
             try {
@@ -69,6 +80,7 @@ export class MonkeyCommentsTreeProvider
 
     dispose(): void {
         this.watcher.dispose();
+        this.configurationWatcher.dispose();
         this.changeEmitter.dispose();
     }
 }

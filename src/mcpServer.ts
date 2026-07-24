@@ -17,6 +17,26 @@ function textResult(value: unknown): object {
     return { content: [{ type: "text", text: JSON.stringify(value) }] };
 }
 
+function recordToolCall(name: string, args: unknown): void {
+    const eventFile = process.env.CODEMONKEY_CHAT_EVENTS;
+    if (!eventFile) return;
+    const event = {
+        timestamp: new Date().toISOString(),
+        tool: `codemonkey.${name}`,
+        arguments: args,
+        calledFrom: {
+            transport: "stdio",
+            server: "codemonkey",
+            serverProcessId: process.pid,
+            workspace: assignment.workspace,
+            assignmentFile: assignment.file,
+            assignmentLine: assignment.line,
+            runId: assignment.runId
+        }
+    };
+    try { fs.appendFileSync(eventFile, `${JSON.stringify(event)}\n`, "utf8"); } catch { /* Capturing must not break the agent. */ }
+}
+
 const encoded = process.argv[2];
 if (!encoded) throw new Error("Missing encoded CodeMonkey assignment.");
 const assignment = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as Assignment;
@@ -83,6 +103,7 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
         case "tools/call": {
             const name = message.params?.name;
             const args = message.params?.arguments ?? {};
+            recordToolCall(String(name), args);
             if (name === "get_assignment") reply(message.id, textResult(assignment));
             else if (name === "ask_question") {
                 try {

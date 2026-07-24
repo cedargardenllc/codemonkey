@@ -4,8 +4,16 @@ import { MonkeyCommentItem, MonkeyCommentsTreeProvider } from "./MonkeyCommentsT
 import { DEFAULT_SYSTEM_PROMPT } from "./prompt";
 import { answerMonkeyQuestion } from "./monkeyComment";
 import { buildHarnessLaunch, HarnessId, mcpConfig } from "./harnesses";
+import { shellQuote } from "./shell";
+import { ChatHistoryTreeProvider } from "./ChatHistoryTreeProvider";
+import { ChatContentProvider } from "./ChatContentProvider";
 
-export function registerCommands(context: vscode.ExtensionContext, commentsProvider: MonkeyCommentsTreeProvider) {
+export function registerCommands(
+    context: vscode.ExtensionContext,
+    commentsProvider: MonkeyCommentsTreeProvider,
+    chatsProvider: ChatHistoryTreeProvider,
+    chatContentProvider: ChatContentProvider
+) {
 
     context.subscriptions.push(
 
@@ -30,17 +38,27 @@ export function registerCommands(context: vscode.ExtensionContext, commentsProvi
                     vscode.workspace.getWorkspaceFolder(uri);
 
                 const runId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-                const assignment = Buffer.from(JSON.stringify({
+                const runDate = new Date();
+                const chatDirectorySetting = config.get<string>("chatDirectory")?.trim() || ".monkey/chats";
+                const workspacePath = workspace?.uri.fsPath ?? path.dirname(uri.fsPath);
+                const chatDirectory = path.isAbsolute(chatDirectorySetting)
+                    ? chatDirectorySetting
+                    : path.join(workspacePath, chatDirectorySetting);
+                const fileTimestamp = runDate.toISOString().replace(/[:.]/g, "-");
+                const chatPath = path.join(chatDirectory, `${fileTimestamp}-${runId}.json`);
+                const mcpEventPath = path.join(context.globalStorageUri.fsPath, "runs", runId, "tool-calls.ndjson");
+                const assignmentData = {
                     runId,
                     workspace: workspace?.uri.fsPath ?? path.dirname(uri.fsPath),
                     file: uri.fsPath,
                     line,
                     instructions: `${systemPrompt}\n\nImplement the @monkey comment in ${uri.fsPath} at line ${line}.`
-                })).toString("base64url");
+                };
+                const assignment = Buffer.from(JSON.stringify(assignmentData)).toString("base64url");
                 const mcp = {
                     command: process.execPath,
                     args: [context.asAbsolutePath("out/mcpServer.js"), assignment],
-                    env: { ELECTRON_RUN_AS_NODE: "1" }
+                    env: { ELECTRON_RUN_AS_NODE: "1", CODEMONKEY_CHAT_EVENTS: mcpEventPath }
                 };
                 const harness = config.get<HarnessId>("harness") ?? "codex";
                 const needsFile = ["claude", "copilot", "gemini", "cline"].includes(harness);
@@ -80,18 +98,49 @@ export function registerCommands(context: vscode.ExtensionContext, commentsProvi
                     return;
                 }
 
-                const terminal = launch.executable && launch.args
+                await vscode.workspace.fs.createDirectory(vscode.Uri.file(path.dirname(mcpEventPath)));
+                let capturedExecutable = launch.executable;
+                let capturedArgs = launch.args;
+                if (capturedExecutable?.toLowerCase().endsWith("powershell.exe") && capturedArgs?.includes("-NoExit")) {
+                    capturedArgs = capturedArgs.filter(value => value !== "-NoExit");
+                }
+                const captureRequest = Buffer.from(JSON.stringify({
+                    destination: chatPath,
+                    executable: capturedExecutable,
+                    args: capturedArgs,
+                    command: launch.command,
+                    cwd: workspacePath,
+                    environment: launch.environment,
+                    mcpEventFile: mcpEventPath,
+                    metadata: {
+                        runId,
+                        harness,
+                        extension: { id: "cedargardenllc.codemonkey", version: context.extension.packageJSON.version },
+                        assignment: assignmentData,
+                        prompt
+                    }
+                })).toString("base64url");
+                const captureScript = context.asAbsolutePath("out/chatCapture.js");
+                const terminal = process.platform === "win32"
                     ? vscode.window.createTerminal({
                         name: `CodeMonkey (${harness})`,
-                        shellPath: launch.executable,
-                        shellArgs: launch.args,
-                        cwd: workspace?.uri.fsPath ?? path.dirname(uri.fsPath),
-                        env: launch.environment
+                        shellPath: "powershell.exe",
+                        shellArgs: ["-NoLogo", "-NoProfile", "-NoExit"],
+                        cwd: workspacePath,
+                        env: { ELECTRON_RUN_AS_NODE: "1" }
                     })
-                    : vscode.window.createTerminal({ name: `CodeMonkey (${harness})`, env: launch.environment });
+                    : vscode.window.createTerminal({
+                        name: `CodeMonkey (${harness})`,
+                        shellPath: process.execPath,
+                        shellArgs: [captureScript, captureRequest],
+                        cwd: workspacePath,
+                        env: { ELECTRON_RUN_AS_NODE: "1" }
+                    });
 
                 terminal.show();
-                if (!launch.executable) terminal.sendText(launch.command);
+                if (process.platform === "win32") {
+                    terminal.sendText(`& ${shellQuote(process.execPath)} ${shellQuote(captureScript)} ${shellQuote(captureRequest)}`);
+                }
                 if (configUri) {
                     const disposable = vscode.window.onDidCloseTerminal(async closed => {
                         if (closed !== terminal) return;
@@ -136,6 +185,11 @@ export function registerCommands(context: vscode.ExtensionContext, commentsProvi
                 editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenter);
             }
         ),
-        vscode.commands.registerCommand("codemonkey.refreshComments", () => commentsProvider.refresh())
+        vscode.commands.registerCommand("codemonkey.refreshComments", () => commentsProvider.refresh()),
+        vscode.commands.registerCommand("codemonkey.refreshChats", () => chatsProvider.refresh()),
+        vscode.commands.registerCommand("codemonkey.openChat", async (source: vscode.Uri) => {
+            const document = await vscode.workspace.openTextDocument(chatContentProvider.uriFor(source));
+            await vscode.window.showTextDocument(document, { preview: true });
+        })
     );
 }
