@@ -77,7 +77,13 @@
         "codemonkey.command": {
           "type": "string",
           "default": "codex exec --json --skip-git-repo-check $PROMPT",
-          "description": "Command executed when clicking CodeMonkey. Use $PROMPT to pass the full scoped prompt."
+          "description": "Legacy command template used when codemonkey.harness is custom. Supports $PROMPT, $MCP_COMMAND, $MCP_ARGS, $FILE, $LINE, $FILENAME, $RELATIVE_FILE, and $WORKSPACE."
+        },
+        "codemonkey.harness": {
+          "type": "string",
+          "enum": ["codex", "claude", "copilot", "opencode", "gemini", "cline", "cursor", "custom"],
+          "default": "codex",
+          "description": "Coding-agent harness launched with a prompt-scoped CodeMonkey MCP server. Cursor is listed for detection but disabled until it supports safe one-run MCP injection."
         },
         "codemonkey.systemPrompt": {
           "type": "string",
