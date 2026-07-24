@@ -37,7 +37,11 @@ export function registerCommands(context: vscode.ExtensionContext, commentsProvi
                     line,
                     instructions: `${systemPrompt}\n\nImplement the @monkey comment in ${uri.fsPath} at line ${line}.`
                 })).toString("base64url");
-                const mcp = { command: process.execPath, args: [context.asAbsolutePath("out/mcpServer.js"), assignment] };
+                const mcp = {
+                    command: process.execPath,
+                    args: [context.asAbsolutePath("out/mcpServer.js"), assignment],
+                    env: { ELECTRON_RUN_AS_NODE: "1" }
+                };
                 const harness = config.get<HarnessId>("harness") ?? "codex";
                 const needsFile = ["claude", "copilot", "gemini", "cline"].includes(harness);
                 let configUri: vscode.Uri | undefined;
@@ -76,10 +80,18 @@ export function registerCommands(context: vscode.ExtensionContext, commentsProvi
                     return;
                 }
 
-                const terminal = vscode.window.createTerminal({ name: `CodeMonkey (${harness})`, env: launch.environment });
+                const terminal = launch.executable && launch.args
+                    ? vscode.window.createTerminal({
+                        name: `CodeMonkey (${harness})`,
+                        shellPath: launch.executable,
+                        shellArgs: launch.args,
+                        cwd: workspace?.uri.fsPath ?? path.dirname(uri.fsPath),
+                        env: launch.environment
+                    })
+                    : vscode.window.createTerminal({ name: `CodeMonkey (${harness})`, env: launch.environment });
 
                 terminal.show();
-                terminal.sendText(launch.command);
+                if (!launch.executable) terminal.sendText(launch.command);
                 if (configUri) {
                     const disposable = vscode.window.onDidCloseTerminal(async closed => {
                         if (closed !== terminal) return;

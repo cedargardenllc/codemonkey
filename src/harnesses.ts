@@ -5,6 +5,7 @@ export type HarnessId = "codex" | "claude" | "copilot" | "opencode" | "gemini" |
 export interface McpLaunchDefinition {
     command: string;
     args: string[];
+    env?: Record<string, string>;
 }
 
 export interface HarnessLaunchRequest {
@@ -18,25 +19,62 @@ export interface HarnessLaunchRequest {
 
 export interface HarnessLaunch {
     command: string;
+    executable?: string;
+    args?: string[];
     environment?: Record<string, string>;
 }
 
 const quote = (values: string[], platform?: NodeJS.Platform) => values.map(value => shellQuote(value, platform)).join(" ");
 
+function tomlLiteral(value: string): string {
+    if (!value.includes("'")) return `'${value}'`;
+    if (!value.includes("'''")) return `'''${value}'''`;
+    throw new Error("CodeMonkey cannot encode an MCP argument containing three consecutive apostrophes.");
+}
+
+function tomlStringArray(values: string[]): string {
+    return `[${values.map(tomlLiteral).join(",")}]`;
+}
+
+function keepOpenPowerShell(executable: string, args: string[]): Pick<HarnessLaunch, "executable" | "args"> {
+    const encodedArgs = Buffer.from(JSON.stringify(args), "utf8").toString("base64");
+    const script = `$codemonkeyJson = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encodedArgs}')); $codemonkeyArguments = @($codemonkeyJson | ConvertFrom-Json); & '${executable}' @codemonkeyArguments`;
+    return {
+        executable: "powershell.exe",
+        args: ["-NoLogo", "-NoProfile", "-NoExit", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")]
+    };
+}
+
 export function mcpConfig(mcp: McpLaunchDefinition): object {
-    return { mcpServers: { codemonkey: { command: mcp.command, args: mcp.args } } };
+    return { mcpServers: { codemonkey: mcp } };
 }
 
 export function buildHarnessLaunch(id: HarnessId, request: HarnessLaunchRequest): HarnessLaunch {
-    const platform = request.platform;
+    const platform = request.platform ?? process.platform;
     const prompt = shellQuote(request.prompt, platform);
     const serverCommand = shellQuote(request.mcp.command, platform);
-    const serverArgs = JSON.stringify(request.mcp.args);
 
     switch (id) {
         case "codex":
+            const codexArgs = [
+                "exec",
+                "--json",
+                "--ephemeral",
+                "--skip-git-repo-check",
+                "--config",
+                `mcp_servers.codemonkey.command=${tomlLiteral(request.mcp.command)}`,
+                "--config",
+                `mcp_servers.codemonkey.args=${tomlStringArray(request.mcp.args)}`,
+            ];
+            for (const [name, value] of Object.entries(request.mcp.env ?? {})) {
+                codexArgs.push("--config", `mcp_servers.codemonkey.env.${name}=${tomlLiteral(value)}`);
+            }
+            codexArgs.push(request.prompt);
             return {
-                command: `codex exec --json --ephemeral --skip-git-repo-check --config ${shellQuote(`mcp_servers.codemonkey.command=${JSON.stringify(request.mcp.command)}`, platform)} --config ${shellQuote(`mcp_servers.codemonkey.args=${serverArgs}`, platform)} ${prompt}`
+                command: `codex exec --json --ephemeral --skip-git-repo-check ${prompt}`,
+                ...(platform === "win32"
+                    ? keepOpenPowerShell("codex", codexArgs)
+                    : { executable: "codex", args: codexArgs })
             };
         case "claude":
             if (!request.configPath) throw new Error("Claude requires a temporary MCP config path.");
@@ -70,4 +108,3 @@ export function buildHarnessLaunch(id: HarnessId, request: HarnessLaunchRequest)
         }
     }
 }
-
